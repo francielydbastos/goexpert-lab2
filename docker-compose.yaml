@@ -1,0 +1,56 @@
+services:
+  zipkin:
+    image: openzipkin/zipkin:latest
+    ports:
+      - "9411:9411"
+    networks:
+      - lab2-net
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.104.0
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - zipkin
+    networks:
+      - lab2-net
+
+  service-b:
+    build:
+      context: ./service-b
+      dockerfile: Dockerfile
+    environment:
+      - PORT=8081
+      - OTEL_SERVICE_NAME=service-b
+      - OTEL_COLLECTOR_ADDR=otel-collector:4317
+      - AWESOMEAPI_BASE_URL=https://cep.awesomeapi.com.br
+      - OPENMETEO_BASE_URL=https://api.open-meteo.com
+    depends_on:
+      - otel-collector
+    networks:
+      - lab2-net
+
+  service-a:
+    build:
+      context: ./service-a
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - OTEL_SERVICE_NAME=service-a
+      - OTEL_COLLECTOR_ADDR=otel-collector:4317
+      - SERVICE_B_URL=http://service-b:8081
+    depends_on:
+      - otel-collector
+      - service-b
+    networks:
+      - lab2-net
+
+networks:
+  lab2-net:
+    driver: bridge
